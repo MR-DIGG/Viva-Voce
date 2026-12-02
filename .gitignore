@@ -10,7 +10,7 @@
 *~
 ~$*
 # Everything the app saves (settings, voice profiles, exports, cache)
-data/
+/data/
 # Old copies moved aside on the PC
 old-source/
 _update-files/

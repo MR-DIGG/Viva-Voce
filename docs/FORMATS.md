@@ -16,6 +16,7 @@ Not supported: **Audible AAX/AAXC** and other DRM-protected files.
 | Format | Chapters come from | Notes |
 |---|---|---|
 | **EPUB** | The table of contents / spine | Best results. Cover art included. |
+| **Kindle AZW3 / AZW / MOBI** | The book's table of contents | DRM-free files only. Copy-protected books and the newer KFX format show a message instead. Cover art included. |
 | **PDF** | Bookmarks, then headings, then 10-page sections | Text-based PDFs only. OCR scanned ones first. |
 | **DOCX** | Heading / Title styles | |
 | **HTML / XHTML** | h1–h3 headings and "Chapter …" lines | |

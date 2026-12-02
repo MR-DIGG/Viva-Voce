@@ -131,7 +131,7 @@ class PlayerPage(QWidget):
         t1 = QLabel("Drop a book here")
         t1.setObjectName("H2")
         t1.setAlignment(Qt.AlignCenter)
-        t2 = QLabel("M4B · MP3 · M4A · FLAC · OGG · a folder of tracks\nEPUB · PDF · TXT · HTML · DOCX — read aloud by a voice")
+        t2 = QLabel("M4B · MP3 · M4A · FLAC · OGG · a folder of tracks\nEPUB · AZW3 · MOBI · PDF · TXT · HTML · DOCX — read aloud by a voice")
         t2.setObjectName("Muted")
         t2.setAlignment(Qt.AlignCenter)
         for w in (big, t1, t2):

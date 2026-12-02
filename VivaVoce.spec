@@ -11,7 +11,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 datas = [("assets", "assets")]
 binaries = []
-hiddenimports = collect_submodules("readby") + ["comtypes.client"]
+hiddenimports = collect_submodules("readby") + collect_submodules("mobi") + ["comtypes.client"]
 
 for pkg in ("imageio_ffmpeg",):          # its ffmpeg.exe is the bundled fallback
     d, b, h = collect_all(pkg)
