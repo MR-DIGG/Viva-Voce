@@ -13,6 +13,8 @@ readby/
 │   ├── loaders.py        open_book(path) → Book, for every input format
 │   ├── tts.py            TTSEngine interface + System / Natural / Clone engines; synthesis cache;
 │   │                     render() = synthesize → trim model silence → append the right pause
+│   ├── voice_library.py  catalogue of downloadable natural voices (Kokoro, Piper), download +
+│   │                     unpack into data/voices/<pack>, and sherpa-onnx synthesis
 │   ├── pacing.py         PauseProfile; measure a speaker's pauses/pace from word timings; pace_wav()
 │   ├── exporter.py       ExportJob → M4B/MP3/M4A/WAV files with chapters and cover art
 │   └── voice/
@@ -28,6 +30,7 @@ readby/
     ├── reader.py         Reader: playback/position model for audio and narrated books
     ├── waveform.py       Waveform widget (regions, playhead, drag-select)
     ├── player_page.py    Listen page + ExportDialog
+    ├── voices_page.py    Voices page: browse, download, try and use natural voices
     ├── voice_page.py     Voice Builder page + CleanDialog
     └── settings_page.py  Settings page + engine status
 ```

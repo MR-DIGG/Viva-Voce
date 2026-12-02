@@ -35,10 +35,20 @@ Viva Voce reopens the last book on start and remembers your chapter and position
 The **Voice** menu lists every voice that's installed:
 
 - **System**: voices that come with Windows (e.g. Microsoft David, Zira). They're instant and offline. You can add more under *Windows Settings → Time & language → Speech*.
-- **Natural**: Kokoro neural voices. They're offline and much more natural, but need setup option 2 or 3.
-- **My voice**: profiles you built in Voice Builder. These need setup option 3.
+- **Natural**: open-source neural voices that sound far more human. Get them on the **Voices** page (see below). Once downloaded they work offline.
+- **My voice**: profiles you built in Voice Builder. These need setup option 2.
 
 Narration is generated a few sentences ahead of where you are, and every generated sentence is cached. Pauses between sentences and paragraphs are the voice profile's measured pauses (or natural defaults for System and Natural voices), and they're the same live and in exports. Going back, or exporting something you've already listened to, is therefore instant. You can clear the cache in Settings.
+
+### The Voices page (natural voices)
+**Voices** in the sidebar lists free, open-source voices you can download:
+
+- **Kokoro**: one download (about 350 MB) gives 28 US and UK voices. These sound the most natural. ★★★ marks the best ones (Heart, Bella, Emma).
+- **Piper**: one voice per download (70–115 MB). Slightly more robotic but very fast, even on old PCs.
+
+Press **Download**, then **Try** to hear a sample and **Use** to read with it. Downloads can be stopped and carry on where they left off. Filter by accent (American, British, Scottish and Irish) or by voice. Voices are stored in `data\voices`. The last item of the *Voice* menu, *Get more natural voices…*, opens this page too.
+
+Every voice is free to use for listening. A few (marked *personal use only*) were trained on recordings whose licence forbids commercial use, so don't sell or publish audiobooks made with them.
 
 ### Exporting a recording
 Click **Export**, then choose:
@@ -91,7 +101,7 @@ Then split the selected source into clips:
 |---|---|---|
 | **Split at pauses** | At the speaker's pauses, giving 2–12 s clips. The pause threshold adapts to the recording's own noise floor, so room tone or a music bed doesn't break it. | Quick, no extras needed |
 | **Use subtitles** | On the subtitle timings, with their text | Videos that have .srt/.vtt files |
-| **Transcribe** | Whisper speech recognition with word-level timing. Clips end at sentence ends or real pauses, never mid-word, and come with their text. | **Recommended** when there are no good subtitles. Needs setup option 3. Fast on an NVIDIA GPU. |
+| **Transcribe** | Whisper speech recognition with word-level timing. Clips end at sentence ends or real pauses, never mid-word, and come with their text. | **Recommended** when there are no good subtitles. Needs setup option 2. Fast on an NVIDIA GPU. |
 
 ### Step 3: Review clips
 - Click a clip on the waveform or in the table to select it. **Play clip** (or double-click the row) to hear it.

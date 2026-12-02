@@ -4,8 +4,10 @@
 #     pyinstaller VivaVoce.spec --noconfirm        ->  dist\VivaVoce.exe
 #
 # Bundled: the app, Qt (incl. multimedia), the core libraries and a copy of FFmpeg.
-# Not bundled: the optional multi-GB voice tools (PyTorch, Kokoro, Chatterbox,
-# Whisper). Those still need the from-source setup (setup.bat option 2 or 3).
+# Also bundled: sherpa-onnx (~20 MB), which plays the natural voices. The voice
+# models themselves are downloaded on demand from the app's Voices page.
+# Not bundled: the optional multi-GB voice tools (PyTorch, Chatterbox, Whisper).
+# Those still need the from-source setup (setup.bat option 3).
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -13,7 +15,8 @@ datas = [("assets", "assets")]
 binaries = []
 hiddenimports = collect_submodules("readby") + collect_submodules("mobi") + ["comtypes.client"]
 
-for pkg in ("imageio_ffmpeg",):          # its ffmpeg.exe is the bundled fallback
+for pkg in ("imageio_ffmpeg",           # its ffmpeg.exe is the bundled fallback
+            "sherpa_onnx"):             # natural voices engine + onnxruntime DLLs
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

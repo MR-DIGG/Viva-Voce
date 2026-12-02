@@ -36,7 +36,7 @@ At the end it does a real GPU test and prints, for example, `GPU acceleration: y
 .venv\Scripts\python tools\install_voice.py check
 ```
 
-If Viva Voce ever says *"PyTorch … can't run on <your GPU>"*, re-run setup option 3.
+If Viva Voce ever says *"PyTorch … can't run on <your GPU>"*, re-run setup option 2.
 
 **On an RTX 5070 Ti (16 GB):**
 - Whisper `turbo` (large-v3-turbo, the default) should transcribe 5 minutes of audio in well under a minute.

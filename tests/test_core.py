@@ -433,3 +433,64 @@ def test_profile_gets_measured_pauses_and_fast_talker_preset(tmp_path):
     again = build_profile(proj, "Fast")                           # ...survive a rebuild
     assert (again.cfg_weight, again.exaggeration) == (0.45, 0.7)
     assert load_profile("fast").pause_profile.sentence == pp.sentence
+
+
+# ---------------------------------------------------------------- natural voices library
+
+def test_voice_catalogue_is_consistent():
+    from readby.core import voice_library as lib
+    ids = [v.id for p in lib.PACKS.values() for v in p.voices]
+    assert len(ids) == len(set(ids))
+    sids = sorted(v.sid for v in lib.KOKORO.voices)
+    assert sids == list(range(28))                       # English speakers of Kokoro v1.0
+    assert all(p.url.startswith("https://") and p.url.endswith(".tar.bz2") for p in lib.PACKS.values())
+    assert lib.find_voice("af_heart").id == "kokoro:af_heart"    # setting saved by older versions
+    assert lib.find_voice("piper-cori:0").accent == "UK"
+    assert lib.find_voice("nope:1") is None
+
+
+def test_voice_download_installs_and_lists(tmp_path, monkeypatch):
+    import tarfile
+    from readby.core import voice_library as lib
+    from readby.core.tts import NaturalEngine
+    pack = lib.PACKS["piper-cori"]
+    src = tmp_path / "src" / pack.archive
+    (src / "espeak-ng-data").mkdir(parents=True)
+    (src / "tokens.txt").write_text("a 1\n")
+    (src / "en_GB-cori-high.onnx").write_bytes(b"x" * 100)
+    served = tmp_path / "served"
+    served.mkdir()
+    with tarfile.open(served / f"{pack.archive}.tar.bz2", "w:bz2") as tf:
+        tf.add(src, arcname=pack.archive)
+    monkeypatch.setattr(lib, "RELEASES", served.as_uri() + "/")
+
+    assert not lib.is_installed(pack)
+    assert not NaturalEngine.is_available()[0] or not lib.installed_voices()
+    seen = []
+    lib.download(pack, progress=lambda f, m="": seen.append(f))
+    assert lib.is_installed(pack) and seen[-1] == 1.0
+    assert [v.id for v in lib.installed_voices()] == ["piper-cori:0"]
+    assert not (lib.voices_dir() / "_downloads" / f"{pack.archive}.tar.bz2").exists()
+
+
+def test_voice_download_can_be_cancelled(tmp_path, monkeypatch):
+    import threading
+    from readby.core import voice_library as lib
+    served = tmp_path / "served"
+    served.mkdir()
+    (served / f"{lib.KOKORO.archive}.tar.bz2").write_bytes(b"\0" * 3_000_000)
+    monkeypatch.setattr(lib, "RELEASES", served.as_uri() + "/")
+    ev = threading.Event()
+    ev.set()
+    with pytest.raises(lib.DownloadCancelled):
+        lib.download(lib.KOKORO, cancel=ev)
+    assert not lib.is_installed(lib.KOKORO)
+
+
+def test_write_wav_roundtrip(tmp_path):
+    import numpy as np
+    from readby.core.tts import write_wav
+    out = tmp_path / "a.wav"
+    write_wav(out, np.sin(np.linspace(0, 100, 24000)).astype("float32") * 2, 24000)   # clipped, not wrapped
+    with wave.open(str(out)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (24000, 1, 24000)
