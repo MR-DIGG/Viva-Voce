@@ -45,6 +45,13 @@ jobs:
       - name: Build VivaVoce.exe
         run: pyinstaller VivaVoce.spec --noconfirm
 
+      - name: Download one small natural voice for the start-up check
+        shell: pwsh
+        run: |
+          python -c "from readby.core import voice_library as l; l.download('piper-kristin')"
+          New-Item -ItemType Directory -Force dist\data\voices | Out-Null
+          Copy-Item -Recurse data\voices\piper-kristin dist\data\voices\
+
       - name: Check that the exe starts
         shell: pwsh
         run: |
@@ -58,6 +65,8 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "VivaVoce.exe exited with code $($p.ExitCode)" }
           if (-not (Select-String -Path $log -Pattern 'SMOKE TEST PASSED' -Quiet)) { throw "The start-up check did not pass" }
           if (Select-String -Path $log -Pattern 'ffmpeg = NOT FOUND' -Quiet) { throw "Bundled FFmpeg is missing" }
+          if (Select-String -Path $log -Pattern 'natural voice library = MISSING' -Quiet) { throw "Bundled speech library is missing" }
+          if (-not (Select-String -Path $log -Pattern 'natural voice piper-kristin:0 spoke' -Quiet)) { throw "The natural voice did not speak" }
 
       - name: Package
         shell: pwsh

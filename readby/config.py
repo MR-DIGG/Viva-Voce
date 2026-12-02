@@ -30,7 +30,7 @@ class Settings:
     # Reading
     tts_engine: str = "system"       # "system" | "natural" | "clone"
     system_voice: str = ""           # blank = OS default voice
-    natural_voice: str = "af_heart"
+    natural_voice: str = "kokoro:af_heart"   # "<pack>:<voice>", see core/voice_library.py
     clone_profile: str = ""          # voice profile folder name
     speech_rate: int = 180           # words per minute (system voices)
     volume: float = 1.0

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-02
+- **Voices page: download natural voices.** A new page lists free, open-source neural voices that sound far more human than the Windows ones: Kokoro (28 US and UK voices in one download) and 15 Piper voices (US, British, Scottish, Irish). Download, try a sample, and use a voice with one click. They run offline on the CPU, no GPU or extra setup needed, and the exe now includes the engine (sherpa-onnx). Licences are shown for each voice.
+- The *Voice* menu ends with *Get more natural voices…*.
+- The old Kokoro-via-PyTorch setup option is gone; setup.bat now has two choices (Core, Everything).
+
 ## 0.2.1 — 2026-12-02
 - **Kindle books**: opens AZW3 (and older AZW / MOBI) files and reads them aloud, with chapters and cover art. Only DRM-free files work. A copy-protected book, or one in Amazon's newer KFX format, shows a plain message explaining why it can't be opened.
 

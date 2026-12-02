@@ -31,11 +31,10 @@ set "VPY=.venv\Scripts\python.exe"
 
 echo   What would you like to install?
 echo.
-echo     1  Core            player, Windows voices, export, Voice Builder basics
-echo     2  + Natural       adds Kokoro neural voices (offline)
-echo     3  Everything      adds transcription + voice cloning (large; GPU recommended)
+echo     1  Core            player, Windows + natural voices, export, Voice Builder basics
+echo     2  Everything      adds transcription + voice cloning (large; GPU recommended)
 echo.
-set /p CHOICE="  Choose 1, 2 or 3 [1]: "
+set /p CHOICE="  Choose 1 or 2 [1]: "
 if "%CHOICE%"=="" set CHOICE=1
 
 echo.
@@ -43,13 +42,9 @@ echo   Installing core ...
 "%VPY%" -m pip install -r requirements.txt || goto :fail
 if "%CHOICE%"=="1" goto :done
 
-if "%CHOICE%"=="3" (
-    echo   Installing PyTorch ...
-    "%VPY%" tools\install_voice.py torch || goto :fail
-)
-echo   Installing Natural voices ...
-"%VPY%" -m pip install -r requirements-natural.txt || goto :fail
-if not "%CHOICE%"=="3" goto :done
+if not "%CHOICE%"=="2" goto :done
+echo   Installing PyTorch ...
+"%VPY%" tools\install_voice.py torch || goto :fail
 echo   Installing voice tools (this can take a while) ...
 "%VPY%" tools\install_voice.py voice || goto :fail
 

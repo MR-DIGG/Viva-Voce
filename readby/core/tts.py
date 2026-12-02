@@ -8,7 +8,8 @@ Engines
 -------
 system   Windows' built-in SAPI voices (offline, instant, always available on
          Windows). On Linux/macOS it falls back to ``espeak-ng`` if installed.
-natural  Kokoro, a small offline neural voice model. Optional: ``pip install kokoro soundfile``.
+natural  Open-source neural voices (Kokoro, Piper) run offline by sherpa-onnx. The
+         voice models are downloaded on demand (see ``voice_library``).
 clone    Chatterbox zero-shot voice cloning driven by a Viva Voce voice profile.
          Optional: ``pip install chatterbox-tts`` (a GPU is strongly recommended).
 
@@ -187,37 +188,61 @@ class SystemEngine(TTSEngine):
 
 class NaturalEngine(TTSEngine):
     id = "natural"
-    label = "Natural (Kokoro)"
-    description = "Offline neural voices. Higher quality, needs the optional 'kokoro' package."
-    VOICES = [("af_heart", "Heart (US, female)"), ("af_bella", "Bella (US, female)"),
-              ("af_nicole", "Nicole (US, female)"), ("am_michael", "Michael (US, male)"),
-              ("am_fenrir", "Fenrir (US, male)"), ("bf_emma", "Emma (UK, female)"),
-              ("bm_george", "George (UK, male)"), ("bm_fable", "Fable (UK, male)")]
-
-    _pipelines: dict = {}
+    label = "Natural voices"
+    description = "Open-source neural voices (Kokoro, Piper), run offline. Download them on the Voices page."
 
     @classmethod
     def is_available(cls) -> tuple[bool, str]:
-        if installed("kokoro", "soundfile"):
-            return True, ""
-        return False, "Optional: pip install kokoro soundfile"
+        from readby.core import voice_library as lib
+        if not lib.sherpa_available():
+            return False, "The speech library (sherpa-onnx) is missing: pip install -r requirements.txt"
+        if not lib.installed_voices():
+            return False, "No natural voices downloaded yet. Get some on the Voices page."
+        return True, ""
 
     def voices(self):
-        return self.VOICES
+        from readby.core import voice_library as lib
+        return [(v.id, v.label) for v in lib.installed_voices()]
+
+    def _voice(self):
+        from readby.core import voice_library as lib
+        v = lib.find_voice(self.voice)
+        if v is None or not lib.is_installed(v.pack):
+            installed = lib.installed_voices()
+            if not installed:
+                raise TTSUnavailable("No natural voices downloaded yet. Get some on the Voices page.")
+            v = installed[0]
+        return v
+
+    def cache_key(self, text: str) -> str:
+        try:
+            vid = self._voice().id
+        except TTSUnavailable:
+            vid = self.voice
+        h = hashlib.sha1(f"natural2|{vid}|{self.rate_wpm}|{text}".encode("utf-8"))
+        return h.hexdigest()[:20]
 
     def synth(self, text: str, out_wav: Path) -> Path:
-        import numpy as np
-        import soundfile as sf
-        from kokoro import KPipeline
-        voice = self.voice or "af_heart"
-        lang = voice[0]                      # 'a' = US English, 'b' = UK English
-        if lang not in self._pipelines:
-            self._pipelines[lang] = KPipeline(lang_code=lang)
-        parts = [audio for _, _, audio in self._pipelines[lang](text, voice=voice,
-                                                                speed=self.rate_wpm / 180)]
-        audio = np.concatenate([np.asarray(p) for p in parts]) if parts else np.zeros(2400)
-        sf.write(str(out_wav), audio, 24000, subtype="PCM_16")
+        from readby.core import voice_library as lib
+        samples, sr = lib.speak(self._voice(), text, speed=self.rate_wpm / 180)
+        write_wav(out_wav, samples, sr)
         return out_wav
+
+
+def write_wav(path: Path, samples, sample_rate: int) -> None:
+    """Float samples (-1..1) to a 16-bit mono WAV, with no extra libraries."""
+    import wave
+
+    import numpy as np
+    a = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if a.size == 0:
+        a = np.zeros(sample_rate // 10, dtype=np.float32)
+    pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(int(sample_rate))
+        w.writeframes(pcm.tobytes())
 
 
 # =========================================================================== clone
@@ -258,7 +283,7 @@ class CloneEngine(TTSEngine):
     def is_available(cls) -> tuple[bool, str]:
         if installed("chatterbox", "torch", "soundfile"):
             return True, ""
-        return False, "Optional: run setup.bat option 3 (see docs/VOICE_PROFILES.md)"
+        return False, "Optional: run setup.bat option 2 (see docs/VOICE_PROFILES.md)"
 
     def voices(self):
         from readby.core.voice.profile import list_profiles
@@ -286,7 +311,7 @@ class CloneEngine(TTSEngine):
         if not torch.cuda.is_available():
             if want == "cuda":
                 raise TTSUnavailable("CUDA was requested but this PyTorch build has no GPU support. "
-                                     "Re-run setup.bat and choose option 3.")
+                                     "Re-run setup.bat and choose option 2.")
             return "cpu"
         major, minor = torch.cuda.get_device_capability(0)
         arch = f"sm_{major}{minor}"
@@ -294,7 +319,7 @@ class CloneEngine(TTSEngine):
             # e.g. RTX 50-series (sm_120) with a PyTorch older than 2.7 / not built for CUDA 12.8
             raise TTSUnavailable(
                 f"PyTorch {torch.__version__} can't run on {torch.cuda.get_device_name(0)} ({arch}). "
-                "Re-run setup.bat and choose option 3 to install the CUDA 12.8 build.")
+                "Re-run setup.bat and choose option 2 to install the CUDA 12.8 build.")
         return "cuda"
 
     @classmethod

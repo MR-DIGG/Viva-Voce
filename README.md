@@ -20,16 +20,15 @@ Every change to this repository automatically builds a ready-to-run **`VivaVoce.
 
 Each build's exe is also attached to its run in the [Actions tab](../../actions/workflows/build.yml) for 90 days.
 
-The exe includes the player, Windows voices, export and the Voice Builder basics. The optional Natural (Kokoro) voices and voice cloning need several GB of extra libraries, so they are not bundled; for those, run from source (below).
+The exe includes the player, Windows voices, the natural voices, export and the Voice Builder basics. Natural voices (Kokoro and Piper) are downloaded inside the app from the **Voices** page, so only the ones you pick take up space. Voice cloning needs several GB of extra libraries, so it is not bundled; for that, run from source (below).
 
 ## Run from source
 
 1. Install **Python 3.11** from python.org. During install, tick *Add python.exe to PATH*.
 2. Install **FFmpeg**: `winget install Gyan.FFmpeg`. This is optional: if you skip it, setup installs a bundled copy.
 3. Double-click **`setup.bat`** and choose what to install:
-   - `1` Core: the player plus Windows voices (about 200 MB)
-   - `2` Core + Natural voices (Kokoro, offline neural TTS)
-   - `3` Everything: also adds transcription and voice cloning (several GB, and an NVIDIA GPU is recommended). It installs the CUDA 12.8 build of PyTorch, which RTX 50-series cards need.
+   - `1` Core: the player, Windows voices and natural voices (about 220 MB)
+   - `2` Everything: also adds transcription and voice cloning (several GB, and an NVIDIA GPU is recommended). It installs the CUDA 12.8 build of PyTorch, which RTX 50-series cards need.
 4. Double-click **`run.bat`**.
 
 You can re-run `setup.bat` at any time to add the optional parts.
@@ -42,6 +41,7 @@ To build the exe yourself: `pip install -r requirements.txt pyinstaller`, then `
 |---|---|
 | **Open a book** | Use **Open ▾** or drag a file or folder onto the window. Viva Voce remembers your place in every book. |
 | **Listen** | Space plays and pauses. ← / → skip 30 s. Click a chapter to jump to it. For text books, click a sentence to read from there. |
+| **Get better voices** | Open **Voices**, press **Download** on a voice you like, then **Try** and **Use**. Kokoro sounds the most natural. |
 | **Pick a voice** | The *Voice* menu in the bottom bar lists Windows voices, Natural voices and your own profiles. |
 | **Export** | **Export** saves the whole book, one chapter or a range of chapters as M4B, MP3, M4A or WAV. |
 | **Build a voice** | Go to Voice Builder → **New project** → import media → **Split** or **Transcribe** → review the clips → **Build voice profile**. |
@@ -66,7 +66,7 @@ Viva Voce/
 ├── assets/                    app icon
 ├── run.bat / setup.bat        launch / install from source
 ├── requirements*.txt          core and optional dependencies
-├── tools/install_voice.py     GPU-aware install of PyTorch, Chatterbox, Whisper (setup option 3)
+├── tools/install_voice.py     GPU-aware install of PyTorch, Chatterbox, Whisper (setup option 2)
 ├── readby/                    the application package
 │   ├── app.py                 main window
 │   ├── config.py              settings + data folders

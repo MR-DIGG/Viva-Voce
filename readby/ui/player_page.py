@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from readby.config import settings
-from readby.core import exporter
+from readby.core import exporter, voice_library
 from readby.core.book import AUDIO_EXTS, TEXT_EXTS, Book, fmt_time
 from readby.core.loaders import open_book
 from readby.core.tts import ENGINES, TTSUnavailable, make_engine
@@ -379,18 +379,31 @@ class PlayerPage(QWidget):
             for vid, name in voices:
                 self.voice.addItem(f"{prefix}  ·  {name}", (eid, vid))
                 chosen = {"system": s.system_voice, "natural": s.natural_voice, "clone": s.clone_profile}[eid]
+                if eid == "natural":                  # old settings stored bare Kokoro names
+                    nv = voice_library.find_voice(chosen)
+                    chosen = nv.id if nv else chosen
                 if eid == s.tts_engine and vid == chosen:
                     current = self.voice.count() - 1
         if self.voice.count() == 0:
             self.voice.addItem("No voices available — see Settings", None)
+        self.voice.insertSeparator(self.voice.count())
+        self.voice.addItem("Get more natural voices…", "more")
         self.voice.setCurrentIndex(current)
         self.voice.blockSignals(False)
 
     def _on_voice_chosen(self, _i: int) -> None:
         data = self.voice.currentData()
+        if data == "more":
+            self.refresh_voices()              # put the real voice back in the box
+            self.win.show_voices()
+            return
         if not data:
             return
         eid, vid = data
+        self.use_voice(eid, vid)
+
+    def use_voice(self, eid: str, vid: str) -> None:
+        """Read with this voice from now on (also used by the Voices page)."""
         s = settings()
         s.tts_engine = eid
         if eid == "system":
@@ -400,6 +413,7 @@ class PlayerPage(QWidget):
         else:
             s.clone_profile = vid
         s.save()
+        self.refresh_voices()
         self._apply_voice()
 
     def _apply_voice(self, quiet: bool = False) -> None:

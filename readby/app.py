@@ -20,6 +20,7 @@ from readby.ui.settings_page import SettingsPage
 from readby.ui.tasks import tasks
 from readby.ui.theme import C, QSS
 from readby.ui.voice_page import VoicePage
+from readby.ui.voices_page import VoicesPage
 
 
 class MainWindow(QMainWindow):
@@ -52,12 +53,14 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         self.player = PlayerPage(self)
+        self.voices = VoicesPage(self)
         self.voice = VoicePage(self)
         self.prefs = SettingsPage(self)
         self.nav = QButtonGroup(self)
         for i, (name, ic, page, key) in enumerate((
                 ("Listen", "book", self.player, "Ctrl+1"),
-                ("Voice Builder", "mic", self.voice, "Ctrl+2"),
+                ("Voices", "sparkle", self.voices, "Ctrl+2"),
+                ("Voice Builder", "mic", self.voice, "Ctrl+3"),
                 ("Settings", "gear", self.prefs, "Ctrl+,"))):
             self.stack.addWidget(page)
             b = QPushButton(icon(ic, C["muted"]), f"  {name}")
@@ -109,11 +112,16 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(i)
         self.nav.button(i).setChecked(True)
 
+    def show_voices(self) -> None:
+        self.show_page(self.stack.indexOf(self.voices))
+
     def flash(self, msg: str, ms: int = 5000) -> None:
         self.statusBar().showMessage(msg, ms)
 
     def voices_changed(self) -> None:
         self.player.refresh_voices()
+        if self.player.reader.worker.engine is None:     # first voice ever: start using it
+            self.player._apply_voice(quiet=True)
 
     def settings_changed(self) -> None:
         self.player.refresh_voices()
@@ -140,6 +148,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e) -> None:
         self.player.shutdown()
+        self.voices.shutdown()
         self.voice.shutdown()
         settings().save()
         super().closeEvent(e)
@@ -149,6 +158,18 @@ def _smoke_test(app: QApplication, win: MainWindow) -> None:
     """Report what the bundled app can see, then close it cleanly (see --smoke-test)."""
     from readby.core.tts import SystemEngine
     print(f"smoke test: {APP_NAME} {__version__}, window shown: {win.isVisible()}")
+    from readby.core import voice_library
+    try:
+        import sherpa_onnx  # noqa: F401 - proves the bundled speech library loads
+        print("smoke test: natural voice library = ready")
+    except Exception as e:  # noqa: BLE001
+        print(f"smoke test: natural voice library = MISSING ({e})")
+    for v in voice_library.installed_voices()[:1]:   # CI downloads one small voice first
+        try:
+            samples, sr = voice_library.speak(v, "Testing one two three.")
+            print(f"smoke test: natural voice {v.id} spoke {len(samples) / sr:.1f} s of audio")
+        except Exception as e:  # noqa: BLE001
+            print(f"smoke test: natural voice {v.id} FAILED: {e}")
     print(f"smoke test: ffmpeg = {ffmpeg.ffmpeg_exe() if ffmpeg.available() else 'NOT FOUND'}")
     try:
         print(f"smoke test: system voices = {[d for _, d in SystemEngine().voices()]}")
