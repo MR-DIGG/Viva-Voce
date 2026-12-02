@@ -1,0 +1,43 @@
+# ---- Personal files: never uploaded ----
+# Settings, logs, shortcuts, backups
+*.json
+*.log
+*.lnk
+*.bak
+*.bak?
+*.old
+*.orig
+*~
+~$*
+# Everything the app saves (settings, voice profiles, exports, cache)
+data/
+# Old copies moved aside on the PC
+old-source/
+_update-files/
+# Media and voice recordings
+*.wav
+*.mp3
+*.m4a
+*.m4b
+*.flac
+*.ogg
+*.mp4
+*.mkv
+*.mov
+*.pt
+*.safetensors
+
+# ---- Build and tool output ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.spec.bak
+*.exe
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

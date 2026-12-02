@@ -1,0 +1,6 @@
+# Optional voice tools are installed by tools/install_voice.py (run by setup.bat option 3),
+# not by "pip install -r", because chatterbox-tts pins torch==2.6.0, which cannot run on
+# RTX 50-series GPUs. The script installs, in order:
+#   1. torch==2.8.0 + torchaudio==2.8.0  (CUDA 12.8 build when an NVIDIA GPU is present)
+#   2. chatterbox-tts --no-deps, then its own dependencies minus torch/gradio
+#   3. faster-whisper>=1.1, soundfile

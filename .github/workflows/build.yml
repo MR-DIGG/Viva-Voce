@@ -1,0 +1,73 @@
+name: Build VivaVoce.exe
+
+# Every change to main produces a tested, ready-to-run VivaVoce.exe,
+# downloadable from the run's "Artifacts" section.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt pyinstaller
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Stamp build number
+        shell: pwsh
+        run: |
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          "BUILD = `"${{ github.run_number }} ($sha)`"" | Set-Content -Encoding utf8 readby/_build.py
+
+      - name: Build VivaVoce.exe
+        run: pyinstaller VivaVoce.spec --noconfirm
+
+      - name: Check that the exe starts
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist\VivaVoce.exe
+          "Size: {0:N0} MB" -f ((Get-Item $exe).Length / 1MB)
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+          $null = $p.Handle                      # keep the handle so ExitCode is readable
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "VivaVoce.exe did not finish starting within 4 minutes" }
+          $log = 'dist\data\readby.log'
+          if (Test-Path $log) { Get-Content $log } else { throw "No log was written, the app never started" }
+          if ($p.ExitCode -ne 0) { throw "VivaVoce.exe exited with code $($p.ExitCode)" }
+          if (-not (Select-String -Path $log -Pattern 'SMOKE TEST PASSED' -Quiet)) { throw "The start-up check did not pass" }
+          if (Select-String -Path $log -Pattern 'ffmpeg = NOT FOUND' -Quiet) { throw "Bundled FFmpeg is missing" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item dist\VivaVoce.exe out\
+          $hash = (Get-FileHash out\VivaVoce.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  VivaVoce.exe" | Set-Content -Encoding ascii out\VivaVoce.exe.sha256
+          "build ${{ github.run_number }}, commit ${{ github.sha }}" | Set-Content -Encoding ascii out\build.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VivaVoce-build-${{ github.run_number }}
+          path: out\*
+          retention-days: 90
+          compression-level: 0     # the exe is already compressed
