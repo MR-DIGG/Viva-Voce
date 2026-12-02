@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1 — 2026-12-02
+- **Kindle books**: opens AZW3 (and older AZW / MOBI) files and reads them aloud, with chapters and cover art. Only DRM-free files work. A copy-protected book, or one in Amazon's newer KFX format, shows a plain message explaining why it can't be opened.
+
 ## 0.2.0 — 2026-12-02
 - **Renamed to Viva Voce.**
 - **Ready-to-run `VivaVoce.exe`**: every change is built automatically on GitHub into a single exe with Qt, the icons and FFmpeg bundled, and the build starts the exe to check it works (`--smoke-test`).

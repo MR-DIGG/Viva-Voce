@@ -2,7 +2,8 @@
 
 Audio:  M4B / M4A (with embedded chapters), MP3, AAC, OGG/Opus, FLAC, WAV, WMA,
         or a folder of audio files (each file becomes a chapter, natural sort).
-Text:   EPUB, TXT, Markdown, HTML, PDF, DOCX — read aloud by a voice.
+Text:   EPUB, Kindle (AZW3 / AZW / MOBI, DRM-free only), TXT, Markdown, HTML,
+        PDF, DOCX — read aloud by a voice.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ def open_book(path: str | Path) -> Book:
         return load_audio_file(path)
     loader = {
         ".epub": load_epub,
+        ".azw3": load_kindle, ".azw": load_kindle, ".mobi": load_kindle,
         ".txt": load_plain, ".md": load_plain, ".markdown": load_plain,
         ".html": load_html, ".htm": load_html, ".xhtml": load_html,
         ".pdf": load_pdf,
@@ -254,3 +256,110 @@ def load_docx(path: Path) -> Book:
     core_title = doc.core_properties.title or path.stem
     return Book(path=path, title=core_title, author=doc.core_properties.author or "",
                 kind="text", chapters=chapters)
+
+
+# --------------------------------------------------------------------------- Kindle
+
+KINDLE_DRM_MESSAGE = (
+    "This Kindle book is copy-protected (DRM), so Viva Voce can't open it.\n\n"
+    "Viva Voce can read Kindle files that aren't locked, such as books from shops that "
+    "sell DRM-free ebooks, free classics, or files you made yourself (for example with Calibre)."
+)
+KINDLE_KFX_MESSAGE = (
+    "This is a newer Kindle format (KFX) that Viva Voce can't read.\n\n"
+    "If the book isn't copy-protected, convert it to AZW3 or EPUB first (for example with "
+    "Calibre), then open that file."
+)
+
+
+def kindle_problem(path: Path) -> str | None:
+    """Return a friendly reason this Kindle file can't be read, or None if it looks fine."""
+    import struct
+
+    with open(path, "rb") as f:
+        head = f.read(78)
+        if head.startswith(b"\xeaDRMION\xee"):
+            return KINDLE_DRM_MESSAGE                 # KFX with DRM
+        if head.startswith(b"CONT") or head.startswith(b"PK"):
+            return KINDLE_KFX_MESSAGE                 # KFX container / KFX-ZIP
+        if len(head) < 78 or head[60:68] not in (b"BOOKMOBI", b"TEXtREAd"):
+            return "This doesn't look like a Kindle book (AZW3 / AZW / MOBI), or the file is damaged."
+        f.seek(78)
+        (rec0,) = struct.unpack(">L", f.read(4))
+        f.seek(rec0)
+        palmdoc = f.read(16)
+    if len(palmdoc) == 16 and struct.unpack(">H", palmdoc[12:14])[0] != 0:
+        return KINDLE_DRM_MESSAGE                     # encryption type 1 or 2
+    return None
+
+
+def load_kindle(path: Path) -> Book:
+    """Kindle AZW3 (KF8), AZW and MOBI. Unpacked with the `mobi` package (KindleUnpack)."""
+    import contextlib
+    import io
+    import shutil
+
+    problem = kindle_problem(path)
+    if problem:
+        raise UnsupportedFormat(problem)
+
+    try:
+        from loguru import logger
+        logger.disable("mobi")                        # it logs every step at DEBUG
+    except ImportError:
+        pass
+    import mobi
+
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):     # KindleUnpack prints progress
+            tempdir, out = mobi.extract(str(path))
+    except Exception as e:  # noqa: BLE001
+        if "encrypt" in str(e).lower():
+            raise UnsupportedFormat(KINDLE_DRM_MESSAGE) from e
+        raise UnsupportedFormat(f"This Kindle book couldn't be unpacked ({e}).") from e
+    try:
+        out = Path(out)
+        if out.suffix.lower() == ".epub":             # AZW3 / KF8
+            book = load_epub(out)
+        elif out.suffix.lower() == ".pdf":            # Print Replica
+            book = load_pdf(out)
+        else:                                          # old-style MOBI
+            book = _load_mobi7_html(out)
+    finally:
+        shutil.rmtree(tempdir, ignore_errors=True)    # our own temporary copy only
+    book.chapters = [c for c in book.chapters if c.title.strip().lower() not in _TOC_TITLES]
+    book.path = path
+    if not book.title or book.title in (out.stem, "book"):
+        book.title = path.stem
+    return book
+
+
+_TOC_TITLES = {"table of contents", "contents"}
+
+
+def _load_mobi7_html(path: Path) -> Book:
+    html = path.read_text(encoding="utf-8", errors="replace")
+    title = author = ""
+    opf = path.parent / "content.opf"
+    if opf.exists():
+        meta = opf.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"<dc:title[^>]*>(.*?)</dc:title>", meta, re.S)
+        title = m.group(1).strip() if m else ""
+        m = re.search(r"<dc:creator[^>]*>(.*?)</dc:creator>", meta, re.S)
+        author = m.group(1).strip() if m else ""
+    chapters: list[Chapter] = []
+    for part in re.split(r"<mbp:pagebreak\s*/?>", html, flags=re.I):
+        links = len(re.findall(r"href=[\"']?#filepos", part, re.I))
+        heading, text = _html_to_text(part)
+        if links >= 3 and len(text.strip()) < 80 * links:      # a contents list, not prose
+            continue
+        text = clean_text(text)
+        first = text.split("\n", 1)[0].strip()
+        name = heading or (first if len(first) <= 60 else "")
+        if len(text) < 40 or name.lower() in _TOC_TITLES:
+            continue
+        chapters.append(Chapter((name or f"Section {len(chapters) + 1}")[:80], text=text))
+    if len(chapters) <= 1:
+        _, text = _html_to_text(html)
+        chapters = _split_by_headings(text, title or path.stem)
+    return Book(path=path, title=title, author=author, kind="text", chapters=chapters)

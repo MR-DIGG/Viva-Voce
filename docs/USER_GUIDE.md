@@ -16,7 +16,7 @@ Viva Voce reopens the last book on start and remembers your chapter and position
 | Book type | What you see |
 |---|---|
 | **Audiobook** (M4B, MP3, …) | Cover art, chapter list and time remaining. Chapters come from the file's embedded markers. In a folder of tracks, each file becomes a chapter, in natural order (Track 2 before Track 10). |
-| **Ebook** (EPUB, PDF, TXT, …) | The chapter text in a reading view. The sentence being spoken is highlighted, and the view follows along. |
+| **Ebook** (EPUB, AZW3, PDF, TXT, …) | The chapter text in a reading view. The sentence being spoken is highlighted, and the view follows along. |
 
 ### Controls
 
@@ -140,6 +140,7 @@ Your new profile appears in the Listen page's **Voice** menu as *My voice · Nam
 | "FFmpeg not found" | `winget install Gyan.FFmpeg`, then restart Viva Voce. Or point Settings → FFmpeg at `ffmpeg.exe`. |
 | No sound | Check the volume slider and the Windows output device. Qt plays through the default device. |
 | An ebook opens with odd chapters | Plain-text and PDF files have no real chapter structure, so Viva Voce guesses from headings ("Chapter 3", "# Part Two", …). EPUB gives the best results. |
+| A Kindle book says it's copy-protected | Books bought in the Kindle store are usually locked (DRM), and Viva Voce doesn't unlock them. DRM-free AZW3 / MOBI files open normally. |
 | A PDF is silent or garbled | Scanned PDFs are images with no text in them. Run OCR on the PDF first (e.g. with OCRmyPDF). |
 | Audible `.aax` / `.aaxc` won't open | These files are DRM-protected and aren't supported. |
 | Voice cloning is slow | It's very slow on CPU. Use an NVIDIA GPU and set Compute device to Automatic or CUDA. The first use also downloads and loads the model, which takes time. |

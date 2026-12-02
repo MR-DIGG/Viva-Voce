@@ -2,7 +2,7 @@
 
 A desktop app with two halves:
 
-- **Listen.** Plays audiobooks (M4B, MP3, M4A, FLAC, OGG, a folder of tracks) and reads ebooks aloud (EPUB, PDF, TXT, HTML, DOCX). You can listen live, or export a recording as an M4B with chapters, or as MP3s.
+- **Listen.** Plays audiobooks (M4B, MP3, M4A, FLAC, OGG, a folder of tracks) and reads ebooks aloud (EPUB, Kindle AZW3 and MOBI, PDF, TXT, HTML, DOCX). You can listen live, or export a recording as an M4B with chapters, or as MP3s.
 - **Voice Builder.** Turns recordings you already have (videos, interviews, voice memos, along with their transcripts or subtitles) into a **voice profile**. Any book can then be read in that voice.
 
 Everything runs locally and nothing is uploaded. All your data lives in the `data/` folder next to the program.

@@ -5,7 +5,7 @@ from pathlib import Path
 
 APP_NAME = "Viva Voce"
 APP_ID = "VivaVoce"
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 try:  # written by the automatic build; "dev" when running from source
     from readby._build import BUILD

@@ -111,6 +111,38 @@ def test_epub(tmp_path):
     assert [c.title for c in book.chapters] == ["Part 1", "Part 2"]
 
 
+DATA = Path(__file__).parent / "data"
+
+
+@pytest.mark.parametrize("name", ["sample.azw3", "sample.mobi"])
+def test_kindle(name):
+    from readby.core.loaders import open_book
+    book = open_book(DATA / name)
+    assert book.title == "The Test Voyage" and book.author == "Jane Writer"
+    assert [c.title for c in book.chapters] == ["Chapter 1", "Chapter 2", "Chapter 3"]
+    assert "chapter number 2" in book.chapters[1].text
+    assert book.path == DATA / name
+
+
+def test_kindle_drm_and_kfx_are_explained(tmp_path):
+    import struct
+    from readby.core.loaders import KINDLE_DRM_MESSAGE, KINDLE_KFX_MESSAGE, UnsupportedFormat, open_book
+    raw = bytearray((DATA / "sample.azw3").read_bytes())
+    rec0 = struct.unpack(">L", raw[78:82])[0]
+    raw[rec0 + 12:rec0 + 14] = struct.pack(">H", 2)          # Mobipocket encryption
+    (tmp_path / "locked.azw3").write_bytes(raw)
+    (tmp_path / "kfx.azw").write_bytes(b"\xeaDRMION\xee" + b"\0" * 100)
+    (tmp_path / "new.azw3").write_bytes(b"CONT" + b"\0" * 100)
+    with pytest.raises(UnsupportedFormat, match="copy-protected"):
+        open_book(tmp_path / "locked.azw3")
+    with pytest.raises(UnsupportedFormat) as e:
+        open_book(tmp_path / "kfx.azw")
+    assert str(e.value) == KINDLE_DRM_MESSAGE
+    with pytest.raises(UnsupportedFormat) as e:
+        open_book(tmp_path / "new.azw3")
+    assert str(e.value) == KINDLE_KFX_MESSAGE
+
+
 # --------------------------------------------------------------------------- export
 
 def test_export_text_book_m4b(tmp_path):

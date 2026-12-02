@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 AUDIO_EXTS = {".m4b", ".m4a", ".mp3", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wav", ".wma"}
-TEXT_EXTS = {".epub", ".txt", ".md", ".markdown", ".html", ".htm", ".xhtml", ".pdf", ".docx"}
+TEXT_EXTS = {".epub", ".azw3", ".azw", ".mobi", ".txt", ".md", ".markdown", ".html", ".htm", ".xhtml", ".pdf", ".docx"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v", ".flv"}
 SUBTITLE_EXTS = {".srt", ".vtt"}
 
