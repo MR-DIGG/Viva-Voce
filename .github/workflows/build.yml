@@ -1,7 +1,7 @@
 name: Build VivaVoce.exe
 
-# Every change to main produces a tested, ready-to-run VivaVoce.exe,
-# downloadable from the run's "Artifacts" section.
+# Every change to main produces a tested, ready-to-run VivaVoce.exe. It is kept
+# with the run (Artifacts) and published as the "latest" release download.
 on:
   push:
     branches: [main]
@@ -11,6 +11,9 @@ on:
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write    # to publish the "latest" release
 
 jobs:
   build:
@@ -71,3 +74,21 @@ jobs:
           path: out\*
           retention-days: 90
           compression-level: 0     # the exe is already compressed
+
+      - name: Publish as the "latest" download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Viva Voce build ${{ github.run_number }} (commit ${{ github.sha }}). Download VivaVoce.exe and double-click it."
+          git tag -f latest
+          git push -f origin refs/tags/latest
+          gh release view latest *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest --title "Viva Voce (latest build)" --notes $notes --latest
+          } else {
+            gh release edit latest --notes $notes
+          }
+          gh release upload latest out\VivaVoce.exe out\VivaVoce.exe.sha256 out\build.txt --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Upload failed" }

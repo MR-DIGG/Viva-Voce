@@ -13,11 +13,12 @@ Everything runs locally and nothing is uploaded. All your data lives in the `dat
 
 ## Get the app (Windows)
 
-Every change to this repository automatically builds a ready-to-run **`VivaVoce.exe`** (one file, with Qt, the icons and FFmpeg bundled) and checks that it starts. To get the newest one:
+Every change to this repository automatically builds a ready-to-run **`VivaVoce.exe`** (one file, with Qt, the icons and FFmpeg bundled) and checks that it starts. The newest one is always on the [**latest release**](../../releases/tag/latest):
 
-1. Open the [Actions tab](../../actions/workflows/build.yml) and click the latest green run.
-2. Download **VivaVoce-build-N** under *Artifacts*, unzip it and put `VivaVoce.exe` in any folder.
-3. Double-click it. Your settings, voice profiles and exports are kept in a `data` folder next to the exe, so replacing the exe with a newer one keeps them.
+1. Download `VivaVoce.exe` from the [latest release](../../releases/tag/latest) and put it in any folder.
+2. Double-click it. Your settings, voice profiles and exports are kept in a `data` folder next to the exe, so replacing the exe with a newer one keeps them.
+
+Each build's exe is also attached to its run in the [Actions tab](../../actions/workflows/build.yml) for 90 days.
 
 The exe includes the player, Windows voices, export and the Voice Builder basics. The optional Natural (Kokoro) voices and voice cloning need several GB of extra libraries, so they are not bundled; for those, run from source (below).
 
