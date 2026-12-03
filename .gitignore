@@ -41,3 +41,6 @@ dist/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Built-in narrator voices for the expressive engine (made with Kokoro, Apache 2.0)
+!assets/narrators/*.wav

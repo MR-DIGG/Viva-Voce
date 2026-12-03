@@ -10,3 +10,6 @@ imageio-ffmpeg>=0.5        # bundled FFmpeg fallback if none is installed
 comtypes>=1.2; sys_platform == "win32"
 sherpa-onnx==1.13.8        # runs the downloadable natural voices (Kokoro, Piper) offline.
                            # Pinned: 2.x dropped the built-in pronunciation step these voices need.
+onnxruntime-directml>=1.20; sys_platform == "win32"   # runs the expressive narrator (Chatterbox Turbo)
+onnxruntime>=1.20; sys_platform != "win32"            #   offline; DirectML uses any Windows graphics card
+tokenizers>=0.20           # its text tokenizer (tiny, no PyTorch)

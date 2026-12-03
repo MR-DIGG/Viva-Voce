@@ -28,7 +28,7 @@ class Settings:
     projects_dir: str = str(DATA_DIR / "voice_projects")
 
     # Reading
-    tts_engine: str = "system"       # "system" | "natural" | "clone"
+    tts_engine: str = "system"       # "system" | "natural" | "expressive" | "clone"
     system_voice: str = ""           # blank = OS default voice
     natural_voice: str = "kokoro:af_heart"   # "<pack>:<voice>", see core/voice_library.py
     clone_profile: str = ""          # voice profile folder name
@@ -36,6 +36,8 @@ class Settings:
     volume: float = 1.0
     export_format: str = "m4b"       # "m4b" | "mp3" | "wav"
     export_bitrate: str = "64k"
+    expressive_voice: str = "narrator:heart"   # Expressive voices: "narrator:<name>" or "profile:<folder>"
+    pronunciations: dict = field(default_factory=dict)   # written name -> how to say it
 
     # Voice builder
     compute_device: str = "auto"     # "auto" | "cpu" | "cuda"

@@ -12,12 +12,17 @@ from PySide6.QtWidgets import (
 )
 
 from readby.config import settings
+from dataclasses import dataclass
+
+from readby.core import expressive as ex
 from readby.core import voice_library as lib
 from readby.ui.icons import icon
 from readby.ui.settings_page import open_folder
 from readby.ui.tasks import run_task
 from readby.ui.theme import C
 
+EXPRESSIVE_SAMPLE = ("The door creaked open, and there, at last, stood the old man. "
+                     "\"You came back,\" he whispered. \"I always knew you would.\"")
 SAMPLE = ("It was the best of times, it was the worst of times. "
           "Would you like me to read your next book?")
 
@@ -25,6 +30,28 @@ SAMPLE = ("It was the best of times, it was the worst of times. "
 def stars(n: int) -> str:
     return (f"<span style='color:{C['warn']}'>{'★' * n}</span>"
             f"<span style='color:{C['faint']}'>{'★' * (3 - n)}</span>")
+
+
+@dataclass(frozen=True)
+class ExVoice:
+    """A voice for the expressive engine, shaped like ``lib.Voice`` for VoiceRow."""
+    vid: str              # "narrator:heart" or "profile:<folder>"
+    name: str
+    accent: str
+    gender: str
+    stars: int = 3
+
+    @property
+    def id(self) -> str:
+        return f"expressive|{self.vid}"
+
+
+def expressive_voices() -> list[ExVoice]:
+    out = [ExVoice(n.id, n.name, n.accent, n.gender) for n in ex.NARRATORS]
+    for vid, label in ex.voices():
+        if vid.startswith("profile:"):
+            out.append(ExVoice(vid, label.replace(" (my voice)", ""), "Your voice profile", "made in Voice Builder", 0))
+    return out
 
 
 class VoiceRow(QWidget):
@@ -172,6 +199,127 @@ class PackCard(QFrame):
                             "Check the internet connection and try again; it carries on where it stopped.")
 
 
+class ExpressiveCard(QFrame):
+    """Chatterbox Turbo: one download, then the narrators and your own voice profiles."""
+
+    def __init__(self, page: "VoicesPage") -> None:
+        super().__init__()
+        self.setObjectName("Card")
+        self.setMaximumWidth(900)
+        self.page = page
+        self.cancel_ev: threading.Event | None = None
+        self.busy = False
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 12, 16, 12)
+        lay.setSpacing(6)
+        top = QHBoxLayout()
+        title = QLabel(ex.TITLE)
+        title.setObjectName("H2")
+        top.addWidget(title, 1)
+        self.state = QLabel()
+        self.state.setObjectName("Muted")
+        top.addWidget(self.state)
+        self.dl = QPushButton(icon("download", "white"), f" Download ({ex.SIZE_MB / 1000:.1f} GB, one time)")
+        self.dl.setIconSize(QSize(14, 14))
+        self.dl.setObjectName("Primary")
+        self.dl.clicked.connect(self.start)
+        self.cancel = QPushButton("Cancel")
+        self.cancel.clicked.connect(self.stop)
+        top.addWidget(self.dl)
+        top.addWidget(self.cancel)
+        lay.addLayout(top)
+        info = QLabel(
+            "Reads like an audiobook narrator: more feeling, livelier dialogue and natural rises and falls. "
+            "It can also read in any voice you made in the Voice Builder. It uses your graphics card if you "
+            "have one (any make) and the processor otherwise. It takes a few seconds to start, and on a "
+            "PC without a graphics card it may pause now and then to catch up; exports are never affected.<br><span style='color:{C['muted']}'>Licence: {ex.LICENCE}"
+            " · Made by Resemble AI</span>")
+        info.setTextFormat(Qt.RichText)
+        info.setWordWrap(True)
+        lay.addWidget(info)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setFixedHeight(6)
+        lay.addWidget(self.bar)
+        self.bar_lbl = QLabel()
+        self.bar_lbl.setObjectName("Muted")
+        lay.addWidget(self.bar_lbl)
+        self.rows_box = QVBoxLayout()
+        self.rows_box.setSpacing(0)
+        lay.addLayout(self.rows_box)
+        self.rows: list[VoiceRow] = []
+        self._build_rows()
+        self.refresh()
+
+    def _build_rows(self) -> None:
+        for r in self.rows:
+            r.setParent(None)
+            r.deleteLater()
+        self.rows = []
+        for v in expressive_voices():
+            r = VoiceRow(self.page, v)
+            self.rows.append(r)
+            self.rows_box.addWidget(r)
+
+    def refresh(self) -> None:
+        if len(self.rows) != len(expressive_voices()):
+            self._build_rows()
+        installed = ex.is_installed()
+        cur = self.page.current_voice_id()
+        self.dl.setVisible(not installed and not self.busy)
+        self.cancel.setVisible(self.busy)
+        self.bar.setVisible(self.busy)
+        self.bar_lbl.setVisible(self.busy)
+        self.state.setText("Downloaded ✓" if installed else "")
+        for r in self.rows:
+            r.refresh(installed and ex.onnxruntime_available(), r.voice.id == cur)
+
+    def matches(self, accent: str, gender: str) -> bool:
+        any_ok = False
+        for r in self.rows:
+            v = r.voice
+            ok = ((accent == "all" or v.accent == accent or v.stars == 0)
+                  and (gender == "all" or v.gender == gender or v.stars == 0))
+            r.setVisible(ok)
+            any_ok |= ok
+        return any_ok or accent == "all"
+
+    def start(self) -> None:
+        self.busy = True
+        self.cancel_ev = threading.Event()
+        self.bar.setValue(0)
+        self.bar_lbl.setText("Starting download…")
+        self.refresh()
+        t = run_task(ex.download, cancel=self.cancel_ev, on_done=self._done, on_error=self._failed,
+                     label=f"Downloading {ex.TITLE}")
+        t.signals.progress.connect(self._progress)
+
+    def stop(self) -> None:
+        if self.cancel_ev:
+            self.cancel_ev.set()
+        self.bar_lbl.setText("Stopping…")
+
+    def _progress(self, f: float, msg: str) -> None:
+        self.bar.setValue(int(f * 1000))
+        if msg:
+            self.bar_lbl.setText(msg)
+
+    def _done(self, _p) -> None:
+        self.busy = False
+        self.page.refresh()
+        self.page.win.voices_changed()
+        self.page.win.flash("Expressive narrator downloaded. Press Try to hear a voice, or Use to read with it.")
+
+    def _failed(self, msg: str) -> None:
+        self.busy = False
+        self.refresh()
+        if self.cancel_ev and self.cancel_ev.is_set():
+            self.page.win.flash("Download stopped. Press Download again to carry on where it left off.")
+            return
+        QMessageBox.warning(self, "Download", f"Couldn't download {ex.TITLE}.\n\n{msg}\n\n"
+                            "Check the internet connection and try again; it carries on where it stopped.")
+
+
 class VoicesPage(QWidget):
     def __init__(self, window) -> None:
         super().__init__()
@@ -198,7 +346,8 @@ class VoicesPage(QWidget):
         h = QLabel("Voices")
         h.setObjectName("H1")
         sub = QLabel("Free, open-source voices that sound far more human than the Windows ones. "
-                     "Download the ones you like; they then work offline. Kokoro sounds the most natural.")
+                     "Download the ones you like; they then work offline. The expressive narrator "
+                     "reads with the most feeling; Kokoro is the best quick all-rounder.")
         sub.setObjectName("Muted")
         sub.setWordWrap(True)
         sub.setMaximumWidth(900)
@@ -236,8 +385,11 @@ class VoicesPage(QWidget):
             warn.setWordWrap(True)
             lay.addWidget(warn)
 
-        self.cards: list[PackCard] = []
-        lay.addWidget(self._caption("Best quality"))
+        self.cards: list = []
+        lay.addWidget(self._caption("Most expressive: an audiobook narrator"))
+        self.cards.append(ExpressiveCard(self))
+        lay.addWidget(self.cards[-1])
+        lay.addWidget(self._caption("Best quality, quick on any PC"))
         self.cards.append(PackCard(self, lib.KOKORO))
         lay.addWidget(self.cards[-1])
         lay.addWidget(self._caption("Piper voices: one voice per download, very fast on any PC"))
@@ -261,6 +413,8 @@ class VoicesPage(QWidget):
     # -- helpers ---------------------------------------------------------------
     def current_voice_id(self) -> str:
         s = settings()
+        if s.tts_engine == "expressive":
+            return f"expressive|{s.expressive_voice}"
         if s.tts_engine != "natural":
             return ""
         v = lib.find_voice(s.natural_voice)
@@ -272,7 +426,7 @@ class VoicesPage(QWidget):
             c.setVisible(c.matches(a, g))
 
     def _update_disk(self) -> None:
-        n = len(lib.installed_voices())
+        n = len(lib.installed_voices()) + (len(ex.NARRATORS) if ex.is_installed() else 0)
         self.disk.setText(f"{n} voice{'s' if n != 1 else ''} downloaded · {lib.disk_used_mb():,.0f} MB"
                           if n else "No voices downloaded yet")
 
@@ -298,10 +452,14 @@ class VoicesPage(QWidget):
 
         def make():
             from readby.core.tts import write_wav
-            out = settings().cache_dir / "voice_samples" / f"{row.voice.id.replace(':', '_')}.wav"
+            safe = row.voice.id.replace(':', '_').replace('|', '_')
+            out = settings().cache_dir / "voice_samples" / f"{safe}.wav"
             if not out.exists():
                 out.parent.mkdir(parents=True, exist_ok=True)
-                samples, sr = lib.speak(row.voice, f"Hello, I'm {row.voice.name}. {SAMPLE}")
+                if isinstance(row.voice, ExVoice):
+                    samples, sr = ex.speak(row.voice.vid, EXPRESSIVE_SAMPLE)
+                else:
+                    samples, sr = lib.speak(row.voice, f"Hello, I'm {row.voice.name}. {SAMPLE}")
                 tmp = out.with_suffix(".part.wav")
                 write_wav(tmp, samples, sr)
                 tmp.replace(out)
@@ -320,8 +478,11 @@ class VoicesPage(QWidget):
 
         run_task(make, on_done=play, on_error=failed, label=f"Loading {row.voice.name}")
 
-    def use_voice(self, voice: lib.Voice) -> None:
-        self.win.player.use_voice("natural", voice.id)
+    def use_voice(self, voice) -> None:
+        if isinstance(voice, ExVoice):
+            self.win.player.use_voice("expressive", voice.vid)
+        else:
+            self.win.player.use_voice("natural", voice.id)
         self.refresh()
         self.win.flash(f"Now reading with {voice.name}")
 

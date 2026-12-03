@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-03
+- **Books read the way a narrator would say them.** Before speaking, each sentence is cleaned up (the book on screen is unchanged): Dr. → Doctor, Mr./Mrs., St. → Saint or Street, Ch. 3 / No. 5 / p. 12, Chapter XII → Chapter twelve, Henry VIII → Henry the Eighth, numbers, money, percentages, years ("nineteen eighty-four"), decades, dates, times, ordinals, units, ALL-CAPS headings, scene-break rows and footnote markers.
+- **Smoother pacing.** Sentences no longer break at "Dr.", initials, "No. 5" or `"Hello!" he said`. Headings get a clear pause and a falling tone. Very long sentences are split at ; : or — before commas, with only a breath between the parts instead of a full sentence pause. Tiny fades at every join stop clicks.
+- **How names are said** (Settings): a list of names and how to say them ("Hermione → Her-my-oh-nee"), with a *Hear it* button.
+- **Expressive narrator (Chatterbox Turbo, MIT licence)**: a one-time 1.4 GB download on the Voices page. It reads with much more feeling than Kokoro, with six built-in narrators, and can also read in any voice made in the Voice Builder, without installing PyTorch. Runs on the CPU via ONNX Runtime (bundled, ~25 MB); the model is not bundled.
+
 ## 0.3.0 — 2026-12-02
 - **Voices page: download natural voices.** A new page lists free, open-source neural voices that sound far more human than the Windows ones: Kokoro (28 US and UK voices in one download) and 15 Piper voices (US, British, Scottish, Irish). Download, try a sample, and use a voice with one click. They run offline on the CPU, no GPU or extra setup needed, and the exe now includes the engine (sherpa-onnx). Licences are shown for each voice.
 - The *Voice* menu ends with *Get more natural voices…*.

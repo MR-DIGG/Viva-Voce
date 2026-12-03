@@ -26,7 +26,9 @@ SENTENCE_END = (".", "!", "?", "…", '."', '?"', '!"', ".”", "?”", "!”")
 PHRASE_END = (",", ";", ":", "—", "–")
 MAX_GAP = 3.0          # longer gaps are interruptions / other speakers, not pacing
 LEAD_IN = 0.04         # seconds of silence kept before speech starts
-TAIL = 0.08            # seconds kept after the last audible frame (breath/release)
+TAIL = 0.10            # seconds kept after the last audible frame (breath/release)
+FADE = 0.008           # tiny fade in/out at each cut so joins never click
+PHRASE_PAUSE = 0.12    # where a very long sentence had to be split: barely a breath
 
 
 @dataclass
@@ -43,7 +45,12 @@ class PauseProfile:
         return self.samples > 0
 
     def after(self, brk: str) -> float:
-        return {"sentence": self.sentence, "paragraph": self.paragraph, "chapter": self.chapter}.get(brk, self.sentence)
+        """Silence after a chunk, by what follows it.
+
+        "phrase" is a long sentence split mid-way (keep it flowing), "heading"
+        is a chapter title or section heading (a clear beat before the text)."""
+        return {"phrase": PHRASE_PAUSE, "sentence": self.sentence, "paragraph": self.paragraph,
+                "heading": max(1.0, self.paragraph * 1.25), "chapter": self.chapter}.get(brk, self.sentence)
 
     def to_json(self) -> dict:
         return {k: round(v, 3) if isinstance(v, float) else v for k, v in asdict(self).items()}
@@ -143,7 +150,12 @@ def pace_wav(src: Path, dst: Path, pause_after: float) -> Path:
             hop = int(sr * 0.01)
             a = max(0, loud[0] * hop - int(sr * LEAD_IN))
             b = min(pcm.shape[0], (loud[-1] + 1) * hop + int(sr * TAIL))
-            pcm = pcm[a:b]
+            pcm = pcm[a:b].copy()
+    nf = min(int(sr * FADE), pcm.shape[0] // 4)
+    if nf > 1:
+        ramp = np.linspace(0.0, 1.0, nf, dtype=np.float32)[:, None]
+        pcm[:nf] = (pcm[:nf] * ramp).astype("<i2")
+        pcm[-nf:] = (pcm[-nf:] * ramp[::-1]).astype("<i2")
     silence = np.zeros((int(sr * max(0.0, pause_after)), params.nchannels), dtype="<i2")
     with wave.open(str(dst), "wb") as out:
         out.setnchannels(params.nchannels)

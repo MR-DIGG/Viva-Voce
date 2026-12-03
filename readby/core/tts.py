@@ -10,6 +10,8 @@ system   Windows' built-in SAPI voices (offline, instant, always available on
          Windows). On Linux/macOS it falls back to ``espeak-ng`` if installed.
 natural  Open-source neural voices (Kokoro, Piper) run offline by sherpa-onnx. The
          voice models are downloaded on demand (see ``voice_library``).
+expressive  Chatterbox Turbo, a narrator-like voice run offline by ONNX Runtime
+         (no PyTorch). One-time download on the Voices page (see ``expressive``).
 clone    Chatterbox zero-shot voice cloning driven by a Viva Voce voice profile.
          Optional: ``pip install chatterbox-tts`` (a GPU is strongly recommended).
 
@@ -83,7 +85,7 @@ class TTSEngine:
         if out.exists() and out.stat().st_size > 44:
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".part.wav")
+        tmp = out.with_suffix(f".{threading.get_ident()}.part.wav")
         self.synth(text, tmp)
         tmp.replace(out)
         return out
@@ -91,16 +93,23 @@ class TTSEngine:
     def pause_profile(self) -> pacing.PauseProfile:
         return self.pauses
 
+    def spoken(self, text: str, brk: str = "sentence") -> str:
+        """What the voice actually says for a chunk: abbreviations, numbers and
+        Roman numerals written out, and the reader's own name list applied."""
+        from readby.core.textnorm import for_speech
+        return for_speech(text, settings().pronunciations, heading=brk == "heading") or text
+
     def render(self, text: str, brk: str = "sentence") -> Path:
-        """Narration-ready audio for one chunk: the model's own silence trimmed,
-        then the pause that should follow it (sentence / paragraph / chapter).
+        """Narration-ready audio for one chunk: the text made speakable, the
+        model's own silence trimmed, then the pause that should follow it
+        (phrase / sentence / paragraph / heading / chapter).
         Live reading and exports both use this, so they sound identical."""
-        base = self.synth_cached(text)
+        base = self.synth_cached(self.spoken(text, brk))
         pause = self.pause_profile().after(brk)
         out = base.with_name(f"{base.stem}_p{int(round(pause * 1000))}.wav")
         if out.exists() and out.stat().st_size > 44:
             return out
-        tmp = out.with_suffix(".part.wav")
+        tmp = out.with_suffix(f".{threading.get_ident()}.part.wav")
         pacing.pace_wav(base, tmp, pause)
         tmp.replace(out)
         return out
@@ -245,6 +254,53 @@ def write_wav(path: Path, samples, sample_rate: int) -> None:
         w.writeframes(pcm.tobytes())
 
 
+# =========================================================================== expressive
+
+class ExpressiveEngine(TTSEngine):
+    id = "expressive"
+    label = "Expressive voices"
+    description = "Chatterbox Turbo: a narrator-like open-source voice, run offline. Download it on the Voices page."
+
+    @classmethod
+    def is_available(cls) -> tuple[bool, str]:
+        from readby.core import expressive as ex
+        if not ex.onnxruntime_available():
+            return False, "The speech library (onnxruntime) is missing: pip install -r requirements.txt"
+        if not ex.is_installed():
+            return False, "Not downloaded yet. Get it on the Voices page (one-time download)."
+        return True, ""
+
+    def voices(self):
+        from readby.core import expressive as ex
+        return ex.voices()
+
+    def cache_key(self, text: str) -> str:
+        from readby.core import expressive as ex
+        ref = ex.reference_for(self.voice)
+        stamp = ""
+        try:
+            stamp = str(int(ref.stat().st_mtime))
+        except OSError:
+            pass
+        h = hashlib.sha1(f"expressive1|{self.voice}|{stamp}|{ex.VARIANTS}|{text}".encode("utf-8"))
+        return h.hexdigest()[:20]
+
+    def pause_profile(self) -> pacing.PauseProfile:
+        if self.voice.startswith("profile:"):
+            try:
+                from readby.core.voice.profile import load_profile
+                return load_profile(self.voice.partition(":")[2]).pause_profile
+            except Exception:  # noqa: BLE001
+                pass
+        return self.pauses
+
+    def synth(self, text: str, out_wav: Path) -> Path:
+        from readby.core import expressive as ex
+        samples, sr = ex.speak(self.voice, text)
+        write_wav(out_wav, samples, sr)
+        return out_wav
+
+
 # =========================================================================== clone
 
 class CloneEngine(TTSEngine):
@@ -357,7 +413,7 @@ class CloneEngine(TTSEngine):
 
 # =========================================================================== registry
 
-ENGINES: dict[str, type[TTSEngine]] = {e.id: e for e in (SystemEngine, NaturalEngine, CloneEngine)}
+ENGINES: dict[str, type[TTSEngine]] = {e.id: e for e in (SystemEngine, NaturalEngine, ExpressiveEngine, CloneEngine)}
 
 
 def make_engine(engine_id: str | None = None) -> TTSEngine:
@@ -369,5 +425,5 @@ def make_engine(engine_id: str | None = None) -> TTSEngine:
     eng = cls()
     eng.rate_wpm = s.speech_rate
     eng.voice = {SystemEngine: s.system_voice, NaturalEngine: s.natural_voice,
-                 CloneEngine: s.clone_profile}.get(cls, "")
+                 ExpressiveEngine: s.expressive_voice, CloneEngine: s.clone_profile}.get(cls, "")
     return eng

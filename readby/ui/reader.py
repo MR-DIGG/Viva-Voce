@@ -30,8 +30,12 @@ class SpeechWorker(QObject):
         self.q: queue.Queue = queue.Queue()
         self.engine: TTSEngine | None = None
         self.generation = 0
-        self._t = threading.Thread(target=self._loop, daemon=True, name="speech")
-        self._t.start()
+        # Two speakers: an engine with separate stages (the expressive voice
+        # writes one sentence while voicing the previous one) can overlap them.
+        # Engines without that just take turns behind their own lock.
+        self._threads = [threading.Thread(target=self._loop, daemon=True, name=f"speech{i}") for i in range(2)]
+        for t in self._threads:
+            t.start()
 
     def request(self, gen: int, ch: int, idx: int, text: str, brk: str = "sentence") -> None:
         self.q.put((gen, ch, idx, text, brk))

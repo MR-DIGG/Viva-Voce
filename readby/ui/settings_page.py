@@ -8,10 +8,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
+    QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 from readby import APP_NAME, BUILD, __version__
@@ -75,6 +77,41 @@ class SettingsPage(QWidget):
         self.export_dir = self._path_row(form, "Export folder", s.export_dir)
         l1.addLayout(form)
         lay.addWidget(f1)
+
+        # Names -----------------------------------------------------------------
+        fn, ln = self._section("How names are said")
+        hint = QLabel("If a voice says a name or word wrongly, write it the way it sounds. "
+                      "For example: Hermione → Her-my-oh-nee, Siobhan → Shiv-awn. "
+                      "This only changes what you hear, never the book.")
+        hint.setObjectName("Muted")
+        hint.setWordWrap(True)
+        ln.addWidget(hint)
+        self.names = QTableWidget(0, 2)
+        self.names.setHorizontalHeaderLabels(["Written in the book", "Say it like"])
+        self.names.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.names.verticalHeader().setVisible(False)
+        self.names.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.names.setMinimumHeight(150)
+        for written, said in sorted(s.pronunciations.items(), key=lambda kv: kv[0].lower()):
+            self._add_name_row(written, said)
+        ln.addWidget(self.names)
+        nrow = QHBoxLayout()
+        add = QPushButton("Add a name")
+        add.clicked.connect(lambda: self._add_name_row("", "", edit=True))
+        rem = QPushButton("Remove")
+        rem.clicked.connect(self._remove_name_rows)
+        hear = QPushButton("Hear it")
+        hear.setToolTip("Say the selected name with the voice you're reading with")
+        hear.clicked.connect(self._hear_name)
+        nrow.addWidget(add)
+        nrow.addWidget(rem)
+        nrow.addStretch()
+        nrow.addWidget(hear)
+        ln.addLayout(nrow)
+        lay.addWidget(fn)
+        self._hear_player = QMediaPlayer(self)
+        self._hear_out = QAudioOutput(self)
+        self._hear_player.setAudioOutput(self._hear_out)
 
         # Voice builder ---------------------------------------------------------
         f2, l2 = self._section("Voice Builder")
@@ -140,6 +177,53 @@ class SettingsPage(QWidget):
         lay.addStretch()
         self.refresh_status()
 
+    # -- names -----------------------------------------------------------------
+    def _add_name_row(self, written: str, said: str, edit: bool = False) -> None:
+        r = self.names.rowCount()
+        self.names.insertRow(r)
+        self.names.setItem(r, 0, QTableWidgetItem(written))
+        self.names.setItem(r, 1, QTableWidgetItem(said))
+        if edit:
+            self.names.setCurrentCell(r, 0)
+            self.names.editItem(self.names.item(r, 0))
+
+    def _remove_name_rows(self) -> None:
+        for r in sorted({i.row() for i in self.names.selectedIndexes()}, reverse=True):
+            self.names.removeRow(r)
+
+    def name_list(self) -> dict:
+        out = {}
+        for r in range(self.names.rowCount()):
+            w, sd = self.names.item(r, 0), self.names.item(r, 1)
+            w, sd = (w.text().strip() if w else ""), (sd.text().strip() if sd else "")
+            if w and sd:
+                out[w] = sd
+        return out
+
+    def _hear_name(self) -> None:
+        from readby.core.tts import TTSUnavailable, make_engine
+        from readby.ui.tasks import run_task
+        r = self.names.currentRow()
+        if r < 0:
+            self.win.flash("Pick a name in the list first")
+            return
+        said = self.names.item(r, 1)
+        text = said.text().strip() if said else ""
+        if not text:
+            self.win.flash("Write how it should sound first")
+            return
+        try:
+            eng = make_engine()
+        except TTSUnavailable as e:
+            self.win.flash(str(e))
+            return
+
+        def play(path):
+            self._hear_player.setSource(QUrl.fromLocalFile(str(path)))
+            self._hear_player.play()
+        run_task(lambda: eng.synth_cached(f"{text}."), on_done=play,
+                 on_error=lambda m: self.win.flash(f"Couldn't say it: {m}"), label="Saying the name")
+
     def _section(self, title: str):
         f = QFrame()
         f.setObjectName("Card")
@@ -202,12 +286,16 @@ class SettingsPage(QWidget):
         s.speech_rate = self.rate.value()
         s.export_format = self.fmt.currentData()
         s.export_dir = self.export_dir.text().strip() or s.export_dir
+        if s.compute_device != self.device.currentData():
+            from readby.core import expressive
+            expressive.reset()                 # reload the expressive voice on the chosen device
         s.compute_device = self.device.currentData()
         s.whisper_model = self.whisper.currentData()
         s.target_sample_rate = self.sr.currentData()
         s.profiles_dir = self.profiles_dir.text().strip() or s.profiles_dir
         s.projects_dir = self.projects_dir.text().strip() or s.projects_dir
         s.ffmpeg_path = self.ffmpeg.text().strip()
+        s.pronunciations = self.name_list()
         ffmpeg._cached = None
         try:
             s.ensure_dirs()
