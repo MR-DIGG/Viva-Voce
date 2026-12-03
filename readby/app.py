@@ -170,6 +170,21 @@ def _smoke_test(app: QApplication, win: MainWindow) -> None:
             print(f"smoke test: natural voice {v.id} spoke {len(samples) / sr:.1f} s of audio")
         except Exception as e:  # noqa: BLE001
             print(f"smoke test: natural voice {v.id} FAILED: {e}")
+    try:
+        import onnxruntime  # noqa: F401 - the expressive voice's engine
+        import tokenizers  # noqa: F401
+        print(f"smoke test: expressive voice library = ready (onnxruntime {onnxruntime.__version__})")
+    except Exception as e:  # noqa: BLE001
+        print(f"smoke test: expressive voice library = MISSING ({e})")
+    from readby.core import expressive
+    missing = [n.key for n in expressive.NARRATORS if not (expressive.narrators_dir() / f"{n.key}.wav").exists()]
+    print(f"smoke test: narrator references = {'MISSING ' + str(missing) if missing else 'ready'}")
+    if expressive.is_installed():                  # CI may download the model first
+        try:
+            samples, sr = expressive.speak("narrator:heart", "Testing one two three.")
+            print(f"smoke test: expressive voice spoke {len(samples) / sr:.1f} s of audio")
+        except Exception as e:  # noqa: BLE001
+            print(f"smoke test: expressive voice FAILED: {e}")
     print(f"smoke test: ffmpeg = {ffmpeg.ffmpeg_exe() if ffmpeg.available() else 'NOT FOUND'}")
     try:
         print(f"smoke test: system voices = {[d for _, d in SystemEngine().voices()]}")

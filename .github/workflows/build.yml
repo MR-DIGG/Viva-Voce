@@ -18,7 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +42,23 @@ jobs:
           $sha = "${{ github.sha }}".Substring(0, 7)
           "BUILD = `"${{ github.run_number }} ($sha)`"" | Set-Content -Encoding utf8 readby/_build.py
 
+      - name: Cache the expressive narrator model
+        uses: actions/cache@v4
+        with:
+          path: data/voices/chatterbox-turbo
+          key: chatterbox-turbo-${{ hashFiles('readby/core/expressive.py') }}
+          restore-keys: chatterbox-turbo-
+
+      - name: Check the expressive narrator speaks
+        run: python tools/check_expressive.py expressive-check
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expressive-samples-${{ github.run_number }}
+          path: expressive-check
+          retention-days: 14
+
       - name: Build VivaVoce.exe
         run: pyinstaller VivaVoce.spec --noconfirm
 
@@ -51,6 +68,7 @@ jobs:
           python -c "from readby.core import voice_library as l; l.download('piper-kristin')"
           New-Item -ItemType Directory -Force dist\data\voices | Out-Null
           Copy-Item -Recurse data\voices\piper-kristin dist\data\voices\
+          New-Item -ItemType Junction -Path dist\data\voices\chatterbox-turbo -Target (Resolve-Path data\voices\chatterbox-turbo) | Out-Null
 
       - name: Check that the exe starts
         shell: pwsh
@@ -67,6 +85,9 @@ jobs:
           if (Select-String -Path $log -Pattern 'ffmpeg = NOT FOUND' -Quiet) { throw "Bundled FFmpeg is missing" }
           if (Select-String -Path $log -Pattern 'natural voice library = MISSING' -Quiet) { throw "Bundled speech library is missing" }
           if (-not (Select-String -Path $log -Pattern 'natural voice piper-kristin:0 spoke' -Quiet)) { throw "The natural voice did not speak" }
+          if (Select-String -Path $log -Pattern 'expressive voice library = MISSING' -Quiet) { throw "Bundled onnxruntime is missing" }
+          if (Select-String -Path $log -Pattern 'narrator references = MISSING' -Quiet) { throw "Narrator voices are missing" }
+          if (-not (Select-String -Path $log -Pattern 'expressive voice spoke' -Quiet)) { throw "The expressive voice did not speak" }
 
       - name: Package
         shell: pwsh

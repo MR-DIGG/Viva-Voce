@@ -494,3 +494,91 @@ def test_write_wav_roundtrip(tmp_path):
     write_wav(out, np.sin(np.linspace(0, 100, 24000)).astype("float32") * 2, 24000)   # clipped, not wrapped
     with wave.open(str(out)) as w:
         assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (24000, 1, 24000)
+
+
+# --------------------------------------------------------------------------- reading naturally
+
+@pytest.mark.parametrize("written, said", [
+    ("Dr. Watson met Mr. and Mrs. Hudson.", "Doctor Watson met Mister and Missus Hudson."),
+    ("She lived on Baker St. near St. Paul's.", "She lived on Baker Street near Saint Paul's."),
+    ("See Ch. 3 on p. 45, item No. 7.", "See Chapter three on page forty-five, item Number seven."),
+    ("CHAPTER XII", "Chapter twelve"),
+    ("Henry VIII and Charles I of England.", "Henry the Eighth and Charles the First of England."),
+    ("World War II ended in 1945.", "World War two ended in nineteen forty-five."),
+    ("It cost $3.50, about 40% more.", "It cost three dollars and fifty cents, about forty percent more."),
+    ("In the 1920s and the '60s.", "In the nineteen twenties and the sixties."),
+    ("On July 4, 1776 at 3:30.", "On July fourth, seventeen seventy-six at three thirty."),
+    ("The 21st time, 1,250 people.", "The twenty-first time, one thousand two hundred fifty people."),
+    ("From 1914–18.", "From nineteen fourteen to nineteen eighteen."),
+    ("I said no. I went home.", "I said no. I went home."),
+    ("So I. Then I left.", "So I. Then I left."),
+    ("Malcolm X and Appendix C.", "Malcolm X and Appendix C."),
+    ("He was 6 ft. tall.", "He was six feet tall."),
+])
+def test_text_is_made_speakable(written, said):
+    from readby.core.textnorm import for_speech
+    assert for_speech(written) == said
+
+
+def test_number_words():
+    from readby.core.textnorm import number_words, ordinal_words, year_words
+    assert number_words(0) == "zero"
+    assert number_words(1_000_005) == "one million and five"
+    assert ordinal_words(22) == "twenty-second" and ordinal_words(100) == "one hundredth"
+    assert year_words(1905) == "nineteen oh five" and year_words(2005) == "two thousand and five"
+    assert year_words(1900) == "nineteen hundred" and year_words(2024) == "twenty twenty-four"
+
+
+def test_name_list_and_headings():
+    from readby.core.textnorm import for_speech
+    names = {"Hermione": "Her-my-oh-nee", "Siobhan": "Shiv-awn"}
+    assert for_speech("Hermione's wand and SIOBHAN.", names) == "Her-my-oh-nee's wand and Shiv-awn."
+    assert for_speech("The Boy Who Lived", heading=True) == "The Boy Who Lived."
+
+
+def test_sentences_dont_break_at_abbreviations():
+    from readby.core.book import sentences
+    s = sentences('Dr. Watson met J. R. Hudson at No. 5 Baker St. on a Tuesday. It was late... and cold. '
+                  '"Hello!" he said. Pi is 3.14. Done')
+    assert s == ["Dr. Watson met J. R. Hudson at No. 5 Baker St. on a Tuesday.", "It was late... and cold.",
+                 '"Hello!" he said.', "Pi is 3.14.", "Done"]
+
+
+def test_headings_and_long_sentences_get_their_own_pauses():
+    from readby.core import pacing
+    from readby.core.book import Chapter
+    long = "She waited, then left; " + "the night went on and on, " * 12 + "and finally ended."
+    ch = Chapter("c", text=f"CHAPTER IV\n\nThe Return\n\nShort one. {long}\n\nLast.")
+    assert ch.chunks[:2] == ["CHAPTER IV", "The Return"]
+    assert ch.breaks[:2] == ["heading", "heading"]
+    assert "phrase" in ch.breaks                       # the long sentence was split gently
+    assert ch.breaks[-1] == "chapter"
+    p = pacing.PauseProfile()
+    assert p.after("phrase") < p.after("sentence") < p.after("paragraph") <= p.after("heading")
+
+
+def test_render_speaks_the_cleaned_text(isolated_settings):
+    said = []
+
+    class Fake(ToneEngine):
+        def synth(self, text, out_wav):
+            said.append(text)
+            return super().synth(text, out_wav)
+    isolated_settings.pronunciations = {"Sherlock": "Sher-lock"}
+    Fake().render("Dr. Sherlock read Ch. II.", "sentence")
+    assert said == ["Doctor Sher-lock read Chapter two."]
+
+
+def test_expressive_catalogue_and_resampling():
+    import numpy as np
+
+    from readby.core import expressive as ex
+    assert all((ex.narrators_dir() / f"{n.key}.wav").exists() for n in ex.NARRATORS)
+    assert {v for v, _ in ex.voices()} >= {n.id for n in ex.NARRATORS}
+    assert len(ex.files()) == 9 and not ex.is_installed()
+    x = ex.read_wav_24k(ex.narrators_dir() / "heart.wav")
+    assert 5 < x.size / ex.SAMPLE_RATE < 15
+    tone = np.sin(2 * np.pi * 440 * np.arange(16000) / 16000).astype(np.float32)
+    up = ex.resample(tone, 16000, 24000)
+    assert up.size == 24000 and abs(np.abs(up[1000:-1000]).max() - 1.0) < 0.05
+    assert ex.tidy_for_model("hello there") == "Hello there."

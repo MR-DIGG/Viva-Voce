@@ -373,12 +373,14 @@ class PlayerPage(QWidget):
                 voices = cls().voices()
             except Exception:  # noqa: BLE001
                 voices = []
-            prefix = {"system": "System", "natural": "Natural", "clone": "My voice"}[eid]
+            prefix = {"system": "System", "natural": "Natural", "expressive": "Expressive",
+                      "clone": "My voice"}[eid]
             if eid == "system" and not voices:
                 voices = [("", "Default voice")]
             for vid, name in voices:
                 self.voice.addItem(f"{prefix}  ·  {name}", (eid, vid))
-                chosen = {"system": s.system_voice, "natural": s.natural_voice, "clone": s.clone_profile}[eid]
+                chosen = {"system": s.system_voice, "natural": s.natural_voice, "expressive": s.expressive_voice,
+                          "clone": s.clone_profile}[eid]
                 if eid == "natural":                  # old settings stored bare Kokoro names
                     nv = voice_library.find_voice(chosen)
                     chosen = nv.id if nv else chosen
@@ -410,6 +412,8 @@ class PlayerPage(QWidget):
             s.system_voice = vid
         elif eid == "natural":
             s.natural_voice = vid
+        elif eid == "expressive":
+            s.expressive_voice = vid
         else:
             s.clone_profile = vid
         s.save()
