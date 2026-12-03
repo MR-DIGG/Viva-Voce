@@ -14,9 +14,9 @@ from readby.core import expressive as ex  # noqa: E402
 
 d = ex.model_dir()
 ex.download()
-want = {"language_model": ["_q4", "_quantized", "_q4f16", "_fp16"],
-        "conditional_decoder": ["", "_quantized", "_q4", "_fp16"],
-        "embed_tokens": ["_quantized", "_q4"]}
+want = {"language_model": ["", "_fp16", "_q4"],
+        "conditional_decoder": ["", "_fp16"],
+        "embed_tokens": ["_quantized", ""]}
 for name, sfx in want.items():
     for s in sfx:
         for f in (f"onnx/{name}{s}.onnx", f"onnx/{name}{s}.onnx_data"):
@@ -42,7 +42,7 @@ c = m.conditionals(ref)
 text = "The door creaked open, and there, at last, stood the old man, smiling."
 ids = np.array([m.tokenizer.encode(text).ids], dtype=np.int64)
 
-for threads in (os.cpu_count(), max(1, (os.cpu_count() or 2) // 2)):
+for threads in (os.cpu_count(),):
     for lsfx in want["language_model"]:
         try:
             lm = sess("language_model", lsfx, threads)
@@ -74,10 +74,10 @@ for threads in (os.cpu_count(), max(1, (os.cpu_count() or 2) // 2)):
         per = (time.time() - t0 - first) / 79
         print(f"threads={threads} LM{lsfx}: prefill {first*1000:.0f} ms, {per*1000:.0f} ms/token "
               f"(25 tokens = 1 s of speech -> {1/(per*25):.2f}x real time)", flush=True)
-    speech = np.concatenate([c["prompt_token"], np.random.default_rng(0).integers(0, 6561, (1, 100)),
-                             np.full((1, 3), ex.SILENCE)], 1).astype(np.int64)
-    ref_wav = None
-    for dsfx in want["conditional_decoder"]:
+    for ntok, dsfx in [(50, ""), (100, ""), (200, ""), (100, "_fp16")]:
+        speech = np.concatenate([c["prompt_token"], np.random.default_rng(0).integers(0, 6561, (1, ntok)),
+                                 np.full((1, 3), ex.SILENCE)], 1).astype(np.int64)
+        ref_wav = None
         try:
             dec = sess("conditional_decoder", dsfx, threads)
         except Exception as e:  # noqa: BLE001
@@ -93,5 +93,5 @@ for threads in (os.cpu_count(), max(1, (os.cpu_count() or 2) // 2)):
             ref_wav = w
         n = min(w.size, ref_wav.size)
         snr = 10 * np.log10(np.sum(ref_wav[:n] ** 2) / (np.sum((ref_wav[:n] - w[:n]) ** 2) + 1e-12))
-        print(f"threads={threads} DEC{dsfx or '_fp32'}: {dt:.2f}s for {w.size/24000:.1f}s audio, "
-              f"SNR vs fp32 {snr:.1f} dB", flush=True)
+        print(f"threads={threads} DEC{dsfx or '_fp32'} {ntok} tokens (prompt {c['prompt_token'].shape[1]}): "
+              f"{dt:.2f}s for {w.size/24000:.1f}s audio", flush=True)
