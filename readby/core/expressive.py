@@ -12,8 +12,10 @@ of a short reference recording. Viva Voce gives it:
 
 Nothing heavy is bundled in the exe. The model (~1.4 GB) is a one-time
 download from Resemble AI's official ONNX release on Hugging Face into
-``data/voices/chatterbox-turbo/``. It runs on the CPU; a recent 6-8 core PC
-reads about as fast as it speaks, and Viva Voce prepares a few sentences ahead.
+``data/voices/chatterbox-turbo/``. It runs on the graphics card through
+DirectML when there is one (any make), otherwise on the processor. While one
+sentence is being turned into sound, the next is already being written, so a
+multi-core PC keeps two parts busy at once.
 """
 
 from __future__ import annotations
@@ -245,7 +247,7 @@ def resample(x, sr_in: int, sr_out: int):
 class ChatterboxTurbo:
     """The four ONNX parts and the generation loop (no PyTorch needed)."""
 
-    def __init__(self, d: Path | None = None, threads: int | None = None) -> None:
+    def __init__(self, d: Path | None = None, threads: int | None = None, gpu: bool = False) -> None:
         import onnxruntime as ort
         from tokenizers import Tokenizer
         d = d or model_dir()
@@ -253,10 +255,17 @@ class ChatterboxTurbo:
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         opts.intra_op_num_threads = threads or max(1, min(8, (os.cpu_count() or 4) - 1))
         opts.log_severity_level = 3
+        providers = ["CPUExecutionProvider"]
+        if gpu:
+            # DirectML runs on any Windows graphics card (NVIDIA, AMD, Intel).
+            opts.enable_mem_pattern = False
+            opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            providers = ["DmlExecutionProvider", "CPUExecutionProvider"]
+        self.device = "graphics card" if gpu else "processor"
 
         def session(name):
             return ort.InferenceSession(str(d / f"onnx/{name}{VARIANTS[name]}.onnx"), sess_options=opts,
-                                        providers=["CPUExecutionProvider"])
+                                        providers=providers)
         self.encoder = session("speech_encoder")
         self.embed = session("embed_tokens")
         self.lm = session("language_model")
@@ -298,8 +307,12 @@ class ChatterboxTurbo:
 
     # -- speech ----------------------------------------------------------------
     def generate(self, text: str, ref: Path, cancel: threading.Event | None = None) -> "np.ndarray":
-        import numpy as np
         c = self.conditionals(ref)
+        return self.decode(self.speech_tokens(text, c, cancel), c)
+
+    def speech_tokens(self, text: str, c: dict, cancel: threading.Event | None = None) -> "np.ndarray":
+        """The text model: writes the speech as tokens (the slow, one-at-a-time part)."""
+        import numpy as np
         ids = np.array([self.tokenizer.encode(text).ids], dtype=np.int64)
         embeds = self.embed.run(None, {"input_ids": ids})[0]
         embeds = np.concatenate([c["cond_emb"].astype(embeds.dtype), embeds], axis=1)
@@ -331,7 +344,11 @@ class ChatterboxTurbo:
             embeds = self.embed.run(None, {"input_ids": np.array([[nxt]], dtype=np.int64)})[0]
             mask = np.concatenate([mask, np.ones((1, 1), dtype=np.int64)], axis=1)
             pos = pos[:, -1:] + 1
-        speech = np.array([tokens[1:-1] if tokens[-1] == STOP_SPEECH else tokens[1:]], dtype=np.int64)
+        return np.array([tokens[1:-1] if tokens[-1] == STOP_SPEECH else tokens[1:]], dtype=np.int64)
+
+    def decode(self, speech: "np.ndarray", c: dict) -> "np.ndarray":
+        """The sound model: turns speech tokens into audio in the reference voice."""
+        import numpy as np
         speech = np.concatenate([c["prompt_token"].astype(np.int64), speech,
                                  np.full((1, 3), SILENCE, dtype=np.int64)], axis=1)
         wav = self.decoder.run(None, {"speech_tokens": speech,
@@ -342,15 +359,50 @@ class ChatterboxTurbo:
 
 _model: ChatterboxTurbo | None = None
 _model_lock = threading.Lock()
-_gen_lock = threading.Lock()
+_text_lock = threading.Lock()     # the text model and the sound model can work on
+_sound_lock = threading.Lock()    # different sentences at the same time
+
+
+def gpu_available() -> bool:
+    try:
+        import onnxruntime as ort
+        return "DmlExecutionProvider" in ort.get_available_providers()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def want_gpu() -> bool:
+    if os.environ.get("VIVAVOCE_CPU_ONLY"):
+        return False
+    return config.settings().compute_device != "cpu" and gpu_available()
 
 
 def model() -> ChatterboxTurbo:
+    """Load once. Uses the graphics card when it can, and falls back to the
+    processor if the card can't run it."""
     global _model
     with _model_lock:
         if _model is None:
-            _model = ChatterboxTurbo()
+            if want_gpu():
+                try:
+                    m = ChatterboxTurbo(gpu=True)
+                    c = m.conditionals(narrators_dir() / "heart.wav")
+                    m.decode(m.speech_tokens("Hi.", c), c)        # proves the card really works
+                    _model = m
+                    print("expressive: running on the graphics card (DirectML)")
+                except Exception as e:  # noqa: BLE001
+                    print(f"expressive: graphics card failed ({e}); using the processor")
+            if _model is None:
+                _model = ChatterboxTurbo()
+                print("expressive: running on the processor")
         return _model
+
+
+def reset() -> None:
+    """Forget the loaded model (after a settings change)."""
+    global _model
+    with _model_lock:
+        _model = None
 
 
 def tidy_for_model(text: str) -> str:
@@ -368,8 +420,11 @@ def speak(voice_id: str, text: str) -> tuple["np.ndarray", int]:
     ref = reference_for(voice_id)
     m = model()
     t0 = time.time()
-    with _gen_lock:
-        samples = m.generate(tidy_for_model(text), ref)
+    with _text_lock:
+        c = m.conditionals(ref)
+        tokens = m.speech_tokens(tidy_for_model(text), c)
+    with _sound_lock:
+        samples = m.decode(tokens, c)
     secs = samples.size / SAMPLE_RATE
     print(f"expressive: {secs:.1f}s of speech in {time.time() - t0:.1f}s")
     return samples, SAMPLE_RATE

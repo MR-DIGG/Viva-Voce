@@ -85,7 +85,7 @@ class TTSEngine:
         if out.exists() and out.stat().st_size > 44:
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".part.wav")
+        tmp = out.with_suffix(f".{threading.get_ident()}.part.wav")
         self.synth(text, tmp)
         tmp.replace(out)
         return out
@@ -109,7 +109,7 @@ class TTSEngine:
         out = base.with_name(f"{base.stem}_p{int(round(pause * 1000))}.wav")
         if out.exists() and out.stat().st_size > 44:
             return out
-        tmp = out.with_suffix(".part.wav")
+        tmp = out.with_suffix(f".{threading.get_ident()}.part.wav")
         pacing.pace_wav(base, tmp, pause)
         tmp.replace(out)
         return out

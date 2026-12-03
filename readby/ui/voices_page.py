@@ -230,9 +230,9 @@ class ExpressiveCard(QFrame):
         lay.addLayout(top)
         info = QLabel(
             "Reads like an audiobook narrator: more feeling, livelier dialogue and natural rises and falls. "
-            "It can also read in any voice you made in the Voice Builder. Runs on your PC's processor, "
-            "no graphics card needed; on an older or 4-core PC it may need a moment to get ahead of you, "
-            f"and it takes a few seconds to start.<br><span style='color:{C['muted']}'>Licence: {ex.LICENCE}"
+            "It can also read in any voice you made in the Voice Builder. It uses your graphics card if you "
+            "have one (any make) and the processor otherwise. It takes a few seconds to start, and on a "
+            "PC without a graphics card it may pause now and then to catch up; exports are never affected.<br><span style='color:{C['muted']}'>Licence: {ex.LICENCE}"
             " · Made by Resemble AI</span>")
         info.setTextFormat(Qt.RichText)
         info.setWordWrap(True)

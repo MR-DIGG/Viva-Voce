@@ -28,7 +28,7 @@ print(f"model ready in {time.time() - t0:.0f}s at {ex.model_dir()}")
 
 t0 = time.time()
 m = ex.model()
-print(f"model loaded in {time.time() - t0:.1f}s")
+print(f"model loaded in {time.time() - t0:.1f}s on the {m.device}")
 for name, s in (("encoder", m.encoder), ("embed", m.embed), ("lm", m.lm), ("decoder", m.decoder)):
     ins = [(i.name, i.type, i.shape) for i in s.get_inputs()]
     outs = [(o.name, o.type, o.shape) for o in s.get_outputs()]

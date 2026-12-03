@@ -286,6 +286,9 @@ class SettingsPage(QWidget):
         s.speech_rate = self.rate.value()
         s.export_format = self.fmt.currentData()
         s.export_dir = self.export_dir.text().strip() or s.export_dir
+        if s.compute_device != self.device.currentData():
+            from readby.core import expressive
+            expressive.reset()                 # reload the expressive voice on the chosen device
         s.compute_device = self.device.currentData()
         s.whisper_model = self.whisper.currentData()
         s.target_sample_rate = self.sr.currentData()
