@@ -57,7 +57,7 @@ jobs:
         with:
           name: expressive-samples-${{ github.run_number }}
           path: expressive-check
-          retention-days: 14
+          retention-days: 3
 
       - name: Build VivaVoce.exe
         run: pyinstaller VivaVoce.spec --noconfirm
@@ -102,7 +102,7 @@ jobs:
         with:
           name: VivaVoce-build-${{ github.run_number }}
           path: out\*
-          retention-days: 90
+          retention-days: 3
           compression-level: 0     # the exe is already compressed
 
       - name: Publish as the "latest" download
